@@ -205,7 +205,7 @@ describe('fetch adapter - host validation', () => {
 		expect(calls.length).toBe(1)
 	})
 
-	it('fails closed when the resolver errors or times out', async () => {
+	it('fails closed when the resolver errors, times out or returns no address', async () => {
 		const calls = spyFetch()
 		const failing = getDefaultFetchAdapter({
 			...base,
@@ -216,6 +216,8 @@ describe('fetch adapter - host validation', () => {
 		expect((await failing('http://nx.example/')).status).toBe(403)
 		const hanging = getDefaultFetchAdapter({ ...base, timeout: 50, dnsLookup: () => new Promise<string[]>(() => {}) })
 		expect((await hanging('http://slow.example/')).status).toBe(403)
+		const empty = getDefaultFetchAdapter({ ...base, dnsLookup: async () => [] })
+		expect((await empty('http://empty.example/')).status).toBe(403)
 		expect(calls.length).toBe(0)
 	})
 

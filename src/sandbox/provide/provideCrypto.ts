@@ -32,6 +32,14 @@ const checkInt = (value: unknown, label: string, min: number, max: number): numb
 	return value
 }
 
+/**
+ * A configured maximum must be a non-negative number. `NaN`, a negative number or a non-number
+ * would make every `value > max` check pass, so those fall back to the default instead of
+ * silently removing the limit. `Infinity` is an explicit choice by the embedder and is kept.
+ */
+const usableLimit = (configured: number | undefined, fallback: number): number =>
+	typeof configured === 'number' && configured >= 0 ? configured : fallback
+
 /** Read a parameter that has two aliases; supplying both is an error (as in node). */
 const pickAlias = (opts: Record<string, unknown>, a: string, b: string, fallback: number): unknown => {
 	if (opts[a] !== undefined && opts[b] !== undefined) {
@@ -62,13 +70,16 @@ export const provideCrypto = (ctx: QuickJSContext | QuickJSAsyncContext, scope: 
 	}
 
 	// Apply security limits
-	const maxRandomBytes = cryptoConfig.maxRandomBytes ?? DEFAULT_MAX_RANDOM_BYTES
-	const maxPbkdf2Iterations = cryptoConfig.maxPbkdf2Iterations ?? DEFAULT_MAX_PBKDF2_ITERATIONS
-	const maxScryptCost = cryptoConfig.maxScryptCost ?? DEFAULT_MAX_SCRYPT_COST
-	const maxScryptBlockSize = cryptoConfig.maxScryptBlockSize ?? DEFAULT_MAX_SCRYPT_BLOCK_SIZE
-	const maxScryptParallelization = cryptoConfig.maxScryptParallelization ?? DEFAULT_MAX_SCRYPT_PARALLELIZATION
-	const maxKeyLength = cryptoConfig.maxKeyLength ?? DEFAULT_MAX_KEY_LENGTH
-	const maxHkdfKeyLength = cryptoConfig.maxHkdfKeyLength ?? DEFAULT_MAX_HKDF_KEY_LENGTH
+	const maxRandomBytes = usableLimit(cryptoConfig.maxRandomBytes, DEFAULT_MAX_RANDOM_BYTES)
+	const maxPbkdf2Iterations = usableLimit(cryptoConfig.maxPbkdf2Iterations, DEFAULT_MAX_PBKDF2_ITERATIONS)
+	const maxScryptCost = usableLimit(cryptoConfig.maxScryptCost, DEFAULT_MAX_SCRYPT_COST)
+	const maxScryptBlockSize = usableLimit(cryptoConfig.maxScryptBlockSize, DEFAULT_MAX_SCRYPT_BLOCK_SIZE)
+	const maxScryptParallelization = usableLimit(
+		cryptoConfig.maxScryptParallelization,
+		DEFAULT_MAX_SCRYPT_PARALLELIZATION,
+	)
+	const maxKeyLength = usableLimit(cryptoConfig.maxKeyLength, DEFAULT_MAX_KEY_LENGTH)
+	const maxHkdfKeyLength = usableLimit(cryptoConfig.maxHkdfKeyLength, DEFAULT_MAX_HKDF_KEY_LENGTH)
 
 	const checkPbkdf2 = (iterations: unknown, keylen: unknown): [number, number] => [
 		checkInt(iterations, 'pbkdf2 iterations', 1, maxPbkdf2Iterations),

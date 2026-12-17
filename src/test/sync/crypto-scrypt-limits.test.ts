@@ -147,4 +147,12 @@ describe('strict argument validation', () => {
 			await expectInvalid(`crypto.hkdfSync('sha256', 'k', 's', 'i', ${v})`)
 		}
 	})
+
+	test('a malformed configured limit falls back to the default instead of removing the limit', async () => {
+		const bad = { maxScryptBlockSize: Number.NaN, maxScryptParallelization: -1, maxScryptCost: Number.NaN }
+		await expectLimit(scrypt('{ r: 64 }'), bad)
+		await expectLimit(scrypt('{ p: 2000 }'), bad)
+		await expectLimit(scrypt('{ N: 1048576 }'), bad)
+		await expectLimit('crypto.randomBytes(10000000).length', { maxRandomBytes: Number.NaN })
+	})
 })

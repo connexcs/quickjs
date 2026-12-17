@@ -2,7 +2,8 @@ import type { IFs, NestedDirectoryJSON } from 'memfs'
 import type { default as TS } from 'typescript'
 
 /**
- * Crypto module security options
+ * Crypto module security options. A limit that is `NaN`, negative or not a number is ignored
+ * and its default applies.
  */
 export type CryptoOptions = {
 	/**

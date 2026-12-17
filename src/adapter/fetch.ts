@@ -350,6 +350,8 @@ export const getDefaultFetchAdapter = (adapterOptions: GetFetchAdapterOptions = 
 					timer = setTimeout(() => reject(new Error('DNS lookup timed out')), options.timeout)
 				}),
 			])
+			// No usable answer is not a public answer: fetch would resolve the name itself.
+			if (!Array.isArray(addresses) || addresses.length === 0) return true
 			return addresses.some(isPrivateAddress)
 		} catch (error) {
 			// No DNS API in this runtime (browser): the check cannot be done here, so skip it.
