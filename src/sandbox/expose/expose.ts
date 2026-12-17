@@ -1,15 +1,19 @@
 import { type QuickJSAsyncContext, type QuickJSContext, type QuickJSHandle, Scope } from 'quickjs-emscripten-core'
 import { HEADERS_MARKER } from '../../adapter/fetch.js'
 import { handleToNative } from '../handleToNative/handleToNative.js'
+import { call } from '../helper.js'
 import { hostPromiseHandle } from './hostPromises.js'
 import { isES2015Class } from './isES2015Class.js'
 import { isObject } from './isObject.js'
+
+type Receiver = { native: object; guest: QuickJSHandle }
 
 export const getHandle = (
 	scope: Scope,
 	ctx: QuickJSContext | QuickJSAsyncContext,
 	name: string,
 	input: unknown,
+	owner?: Receiver,
 ): QuickJSHandle => {
 	// null
 	if (input === null) {
@@ -49,38 +53,51 @@ export const getHandle = (
 			return ctx.newBigInt(input)
 		case 'symbol':
 			return ctx.newSymbolFor(input)
-		case 'function':
-			return ctx.newFunction(name, function (...args) {
+		case 'function': {
+			const constructing = isES2015Class(input)
+			const method = !constructing && owner !== undefined
+			const native = owner?.native
+			const fn = ctx.newFunction(name, function (...args) {
 				const s = new Scope()
-
-				const that = handleToNative(ctx, this, s)
-				if (this) {
-					this.dispose()
-				}
-
-				if (isES2015Class(input) && isObject(that)) {
-					const result = new input(...args)
-					for (const [key, value] of Object.entries(result)) {
-						ctx.setProp(this, key, getHandle(s, ctx, key, value))
-					}
-					s.dispose()
-
-					return this as any
-				}
-
-				const rawParam: any[] = []
-				for (const param of args) {
-					const p = s.manage(param)
-					rawParam.push(handleToNative(ctx, p, s))
-				}
-
 				try {
-					const handle = getHandle(s, ctx, '', input.apply(that, rawParam))
-					return handle
+					if (constructing && isObject(handleToNative(ctx, this, s))) {
+						const result = new input(...args)
+						for (const [key, value] of Object.entries(result)) {
+							ctx.setProp(this, key, s.manage(getHandle(s, ctx, key, value)))
+						}
+						return this.dup()
+					}
+
+					// Only the original guest receiver can use the live host instance. Borrowed
+					// methods and detached calls retain the usual guest-to-native conversion.
+					const that = method
+						? ctx.dump(args[0])
+							? native
+							: handleToNative(ctx, args[1], s)
+						: handleToNative(ctx, this, s)
+					const params = (method ? args.slice(2) : args).map(arg => handleToNative(ctx, arg, s))
+					return getHandle(s, ctx, '', input.apply(that, params))
 				} finally {
 					s.dispose()
 				}
 			})
+			if (!method) return fn
+			// Compare identities inside the guest so the bridge never retains a QuickJS
+			// handle past its scope. A concise method is non-constructible.
+			return fn.consume(bridge =>
+				call(
+					ctx,
+					'internal/expose/method.js',
+					`(receiver, bridge) => {
+					'use strict';
+					return { invoke(...args) { return bridge(this === receiver, this, ...args) } }.invoke
+				}`,
+					undefined,
+					owner.guest,
+					bridge,
+				),
+			)
+		}
 	}
 	if (typeof input === 'object' || input === null) {
 		if (input instanceof Date) {
@@ -88,23 +105,30 @@ export const getHandle = (
 			return x.unwrap()
 		}
 
-		const prototype = Object.getPrototypeOf(input)
-
-		const prototypeHandle =
-			prototype && prototype !== Object.prototype && prototype !== Array.prototype
-				? getHandle(scope, ctx, '', prototype)
-				: undefined
-
+		// Build the prototype chain first so inherited descriptors can use the
+		// instance as their receiver, including across multiple inheritance levels.
+		const prototypes = new Scope()
+		const chain: [object, QuickJSHandle][] = []
+		const createObject = (value: object): QuickJSHandle => {
+			if (Array.isArray(value)) return ctx.newArray()
+			const proto = Object.getPrototypeOf(value)
+			if (!proto || proto === Object.prototype || proto === Array.prototype) return ctx.newObject()
+			const parent = prototypes.manage(createObject(proto))
+			chain.push([proto, parent])
+			return ctx.newObject(parent)
+		}
 		let handle: QuickJSHandle | undefined
 		try {
-			handle = Array.isArray(input) ? ctx.newArray() : ctx.newObject(prototypeHandle)
-			setProperties(ctx, scope, input, handle)
+			handle = createObject(input)
+			const receiver = { native: input, guest: handle }
+			for (const [proto, parent] of chain) setProperties(ctx, scope, proto, parent, receiver)
+			setProperties(ctx, scope, input, handle, receiver)
 			return handle
 		} catch (error) {
 			if (handle?.alive) handle.dispose()
 			throw error
 		} finally {
-			prototypeHandle?.dispose()
+			prototypes.dispose()
 		}
 	}
 
@@ -117,6 +141,7 @@ const setProperties = (
 	// biome-ignore lint/complexity/noBannedTypes: ok here
 	input: object | Function,
 	parent: QuickJSHandle,
+	receiver: Receiver,
 ) => {
 	const temporary = new Scope()
 	const descs = temporary.manage(ctx.newObject())
@@ -126,11 +151,11 @@ const setProperties = (
 			try {
 				const keyHandle = entry.manage(getHandle(scope, ctx, '', key))
 				const valueHandle =
-					typeof desc.value === 'undefined' ? undefined : entry.manage(getHandle(scope, ctx, '', desc.value))
+					typeof desc.value === 'undefined' ? undefined : entry.manage(getHandle(scope, ctx, '', desc.value, receiver))
 				const getterHandle =
-					typeof desc.get === 'undefined' ? undefined : entry.manage(getHandle(scope, ctx, '', desc.get))
+					typeof desc.get === 'undefined' ? undefined : entry.manage(getHandle(scope, ctx, '', desc.get, receiver))
 				const setterHandle =
-					typeof desc.set === 'undefined' ? undefined : entry.manage(getHandle(scope, ctx, '', desc.set))
+					typeof desc.set === 'undefined' ? undefined : entry.manage(getHandle(scope, ctx, '', desc.set, receiver))
 				const descObj = entry.manage(ctx.newObject())
 				for (const [k, v] of Object.entries(desc)) {
 					const v2 =
