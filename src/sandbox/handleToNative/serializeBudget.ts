@@ -23,15 +23,17 @@ const limits = new WeakMap<object, number>()
 
 /**
  * Configure the serialization limit of a context.
- * `undefined` selects the default, `0` (or any non-finite / negative number) disables the limit.
+ * `0` and `Infinity` disable the limit. `undefined` and anything that is not a usable limit
+ * (`NaN`, a negative number, a non-number) select the default, so a malformed configuration
+ * can never switch the limit off by accident.
  */
 export const setSerializeLimit = (ctx: Context, limit: number | undefined) => {
-	if (limit === undefined) {
-		limits.set(ctx, DEFAULT_MAX_SERIALIZED_SIZE)
-	} else if (!Number.isFinite(limit) || limit <= 0) {
+	if (limit === 0 || limit === Number.POSITIVE_INFINITY) {
 		limits.set(ctx, Number.POSITIVE_INFINITY)
-	} else {
+	} else if (typeof limit === 'number' && limit > 0) {
 		limits.set(ctx, limit)
+	} else {
+		limits.set(ctx, DEFAULT_MAX_SERIALIZED_SIZE)
 	}
 }
 

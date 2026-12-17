@@ -10,8 +10,8 @@ import { chargeBudget, createSerializeBudget } from '../serializeBudget.js'
  * Serializers are dispatched by the guest-controlled `constructor.name`, so nothing here may
  * trust what the guest reports. In particular the host must never size an allocation from a
  * guest-provided value (e.g. `{ length: 1e9 }`): the bytes are only ever copied out of a
- * genuine guest `ArrayBuffer`, and the view's `byteOffset` / `byteLength` are validated
- * against the real buffer length. Anything that is not genuinely binary yields `undefined`, so
+ * genuine guest `ArrayBuffer` holding exactly the view's range, and its real length must match
+ * the length that was charged. Anything that is not genuinely binary yields `undefined`, so
  * the caller falls back to generic object serialization.
  */
 export const serializeBuffer: Serializer = (
@@ -32,12 +32,13 @@ export const serializeBuffer: Serializer = (
 			// Charge the validated length before copying anything out of the guest.
 			chargeBudget(ctx, budget, length)
 
-			// `ctx.getArrayBuffer` copies the bytes out of the guest; the copy is bounded by the
-			// guest's own memory limit, and it is released as soon as we have our slice.
+			// `bufferHandle` is a guest-side slice of exactly the view's range, so a small view over
+			// a large backing buffer never has the whole backing store copied. The slice comes from
+			// guest code and is not trusted: anything but exactly the charged length is rejected.
 			ctx.getArrayBuffer(bufferHandle).consume(copy => {
 				const bytes = copy.value
-				if (offset + length > bytes.length) return
-				b = Buffer.from(bytes.subarray(offset, offset + length))
+				if (bytes.length !== length) return
+				b = Buffer.from(bytes)
 			})
 		})
 		.consume(f => {
@@ -49,8 +50,14 @@ export const serializeBuffer: Serializer = (
 				// call; the host re-validates everything regardless.
 				`(b, fn) => {
 					const buffer = b.buffer
-					Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength').get.call(buffer)
-					fn(buffer, b.byteOffset, b.byteLength)
+					const getLength = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength').get
+					const total = getLength.call(buffer)
+					const offset = b.byteOffset, length = b.byteLength
+					if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(length)) return
+					if (offset < 0 || length < 0 || offset + length > total) return
+					const range = offset === 0 && length === total ? buffer : ArrayBuffer.prototype.slice.call(buffer, offset, offset + length)
+					if (getLength.call(range) !== length) return
+					fn(range, offset, length)
 				}`,
 				undefined,
 				handle,

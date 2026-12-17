@@ -116,6 +116,10 @@ const convert = (
 	if (ty === 'symbol') {
 		const descriptionHandle = ctx.getProp(handle, 'description')
 		try {
+			// The description is copied to the host like any other string, so it is charged first.
+			if (!isUnlimited(b) && ctx.typeof(descriptionHandle) === 'string') {
+				chargeBudget(ctx, b, STRING_CHAR_COST * stringLength(ctx, descriptionHandle))
+			}
 			return Symbol(ctx.getString(descriptionHandle))
 		} finally {
 			descriptionHandle.dispose()

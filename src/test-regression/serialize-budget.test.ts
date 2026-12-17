@@ -60,7 +60,8 @@ describe('serialize budget - sync', () => {
 			const before = rssMb()
 			const started = Date.now()
 			const { faults, value: result } = await captureHostFaults(() =>
-				run(`export default Array(1500).fill('x'.repeat(200000))`),
+				// A fixed limit keeps the memory bound independent of the default.
+				run(`export default Array(1500).fill('x'.repeat(200000))`, { maxSerializedSize: 16 * 1024 * 1024 }),
 			)
 			const elapsed = Date.now() - started
 			const growth = rssMb() - before
@@ -272,6 +273,38 @@ describe('serialize budget - sync', () => {
 			expect((result as any).data.length).toBe(202)
 		})
 
+		it('keeps the default limit for an invalid value instead of disabling it', async () => {
+			for (const maxSerializedSize of [-1, Number.NaN]) {
+				const result = await run(
+					`export default ['x'.repeat(200000), 'y'.repeat(200000)].concat(Array(200).fill('z'.repeat(200000)))`,
+					{ memoryLimit: 64 * 1024 * 1024, maxSerializedSize },
+				)
+				expectBudgetFailure(result as any)
+			}
+		})
+
+		it('charges a symbol description', async () => {
+			const code = `export default Symbol('x'.repeat(2 * 1024 * 1024))`
+			const rejected = await run(code, { memoryLimit: 64 * 1024 * 1024, maxSerializedSize: 1024 * 1024 })
+			expectBudgetFailure(rejected as any)
+			const accepted = await run(code, { memoryLimit: 64 * 1024 * 1024 })
+			expect(accepted.ok).toBe(true)
+			expect((accepted as any).data.description.length).toBe(2 * 1024 * 1024)
+		})
+
+		it('charges a small Buffer view over a large backing buffer by the view only', async () => {
+			const result = await run(
+				`const backing = new ArrayBuffer(8 * 1024 * 1024)
+				new Uint8Array(backing)[5] = 42
+				// A Buffer-named Uint8Array view, as the serializer dispatches on the constructor name.
+				class Buffer extends Uint8Array {}
+				export default new Buffer(backing, 5, 3)`,
+				{ memoryLimit: 64 * 1024 * 1024, maxSerializedSize: 1024 },
+			)
+			expect(result.ok).toBe(true)
+			expect(Array.from((result as any).data)).toEqual([42, 0, 0])
+		})
+
 		it('rejects the 0-vs-default payload under the default limit', async () => {
 			const result = await run(
 				`export default ['x'.repeat(200000), 'y'.repeat(200000)].concat(Array(200).fill('z'.repeat(200000)))`,
@@ -365,7 +398,8 @@ describe('serialize budget - async', () => {
 		const before = rssMb()
 		const started = Date.now()
 		const { faults, value: result } = await captureHostFaults(() =>
-			run(`export default Array(1500).fill('x'.repeat(200000))`),
+			// A fixed limit keeps the memory bound independent of the default.
+			run(`export default Array(1500).fill('x'.repeat(200000))`, { maxSerializedSize: 16 * 1024 * 1024 }),
 		)
 		expectBudgetFailure(result as any)
 		expect(Date.now() - started).toBeLessThan(2500)

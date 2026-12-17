@@ -149,7 +149,8 @@ export type SandboxBaseOptions = {
 	 * array slot of a declared array `length`. Repeated references to the same guest value are
 	 * charged each time, as the host receives a copy each time.
 	 *
-	 * Set to 0 to disable the limit.
+	 * Set to 0 (or `Infinity`) to disable the limit. Any other value that is not a positive number
+	 * (`NaN`, a negative number) selects the default.
 	 * @default 67108864 (64 MiB)
 	 */
 	maxSerializedSize?: number
