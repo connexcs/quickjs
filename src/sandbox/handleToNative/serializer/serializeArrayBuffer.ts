@@ -26,7 +26,7 @@ export const serializeArrayBuffer: Serializer = (
 		undefined,
 		handle,
 	).consume(r => ctx.dump(r))
-	if (typeof byteLength !== 'number' || byteLength < 0) return undefined
+	if (typeof byteLength !== 'number' || !Number.isSafeInteger(byteLength) || byteLength < 0) return undefined
 
 	// Charge the bytes we are about to keep before copying them out of the guest.
 	const budget = state?.budget ?? createSerializeBudget(ctx)

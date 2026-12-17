@@ -338,6 +338,26 @@ describe('serialize budget - sync', () => {
 			expectBudgetFailure(result as any)
 		})
 
+		it('charges a BigInt by its size', async () => {
+			const options = { memoryLimit: 64 * 1024 * 1024, maxSerializedSize: 64 * 1024 }
+			expectBudgetFailure((await run('export default 1n << 4000000n', options)) as any)
+			const small = await run('export default [123n, -(1n << 200n)]', options)
+			expect(small.ok).toBe(true)
+			expect((small as any).data).toEqual([123n, -(1n << 200n)])
+		})
+
+		it('never copies the bytes when a patched byteLength getter returns NaN', async () => {
+			const result = await run(
+				`Object.defineProperty(ArrayBuffer.prototype, 'byteLength', { get() { return NaN }, configurable: true })
+				export default new ArrayBuffer(4 * 1024 * 1024)`,
+				{ memoryLimit: 64 * 1024 * 1024, maxSerializedSize: 64 * 1024 },
+			)
+			// Not recognised as an ArrayBuffer, so it converts as a plain (empty) object.
+			expect(result.ok).toBe(true)
+			expect((result as any).data instanceof Uint8Array).toBe(false)
+			expect(Object.keys((result as any).data)).toEqual([])
+		})
+
 		it('rejects the 0-vs-default payload under the default limit', async () => {
 			const result = await run(
 				`export default ['x'.repeat(200000), 'y'.repeat(200000)].concat(Array(200).fill('z'.repeat(200000)))`,

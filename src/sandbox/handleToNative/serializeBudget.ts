@@ -60,6 +60,9 @@ export const isUnlimited = (budget: SerializeBudget) => budget.limit === Number.
  */
 export const chargeBudget = (ctx: Context, budget: SerializeBudget, bytes: number) => {
 	if (budget.limit === Number.POSITIVE_INFINITY) return
+	// A charge derived from a guest-reported value may be NaN or negative; either would corrupt
+	// the running total, so it is treated as exceeding the limit.
+	if (!(bytes >= 0)) bytes = Number.POSITIVE_INFINITY
 	budget.remaining -= bytes
 	if (budget.exceeded || budget.remaining < 0) {
 		budget.exceeded = true

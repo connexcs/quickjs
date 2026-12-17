@@ -109,7 +109,22 @@ const convert = (
 		if (!isUnlimited(b)) chargeBudget(ctx, b, STRING_CHAR_COST * stringLength(ctx, handle))
 		return ctx.dump(handle) as string
 	}
-	if (ty === 'number' || ty === 'boolean' || ty === 'bigint') {
+	if (ty === 'bigint') {
+		// A BigInt has arbitrary precision, so it is charged by its size (hex digits, measured in
+		// the guest) before it is copied to the host.
+		if (!isUnlimited(b)) {
+			const digits = call(
+				ctx,
+				'internal/serializer/bigintSize.js',
+				'n => (n < 0n ? -n : n).toString(16).length',
+				undefined,
+				handle,
+			).consume(r => ctx.dump(r))
+			chargeBudget(ctx, b, typeof digits === 'number' ? digits : Number.NaN)
+		}
+		return ctx.dump(handle)
+	}
+	if (ty === 'number' || ty === 'boolean') {
 		return ctx.dump(handle)
 	}
 
