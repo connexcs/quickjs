@@ -5,6 +5,7 @@
 	"engines": {
 		"node": ">=18.0.0"
 	},
+	"packageManager": "bun@1.2.19",
 	"publishConfig": {
 		"access": "public"
 	},
@@ -53,7 +54,7 @@
 		"test:dev": "bun test --watch",
 		"lint": "bunx @biomejs/biome check",
 		"lint:fix": "bunx @biomejs/biome check --write",
-		"postpublish": "npx jsr publish",
+		"prepublishOnly": "bun run build && bun test --timeout 30000",
 		"example:ai": "bun example/ai/index.ts",
 		"example:async": "bun example/async/index.ts",
 		"example:basic": "bun example/basic/index.ts",
@@ -75,13 +76,13 @@
 		"name": "Sebastian Wessel",
 		"url": "https://sebastianwessel.de"
 	},
-	"homepage": "https://github.com/sebastianwessel/quickjs#readme",
+	"homepage": "https://github.com/connexcs/quickjs#readme",
 	"bugs": {
-		"url": "https://github.com/sebastianwessel/quickjs/issues"
+		"url": "https://github.com/connexcs/quickjs/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/sebastianwessel/quickjs.git"
+		"url": "git+https://github.com/connexcs/quickjs.git"
 	},
 	"license": "ISC",
 	"devDependencies": {
