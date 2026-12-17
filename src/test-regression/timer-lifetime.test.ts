@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, setDefaultTimeout } from 'bun:test'
 import ng from '@jitl/quickjs-ng-wasmfile-release-asyncify'
 import sync from '@jitl/quickjs-ng-wasmfile-release-sync'
 import legacy from '@jitl/quickjs-wasmfile-release-asyncify'
@@ -13,6 +13,10 @@ import {
 import { loadAsyncQuickJs } from '../loadAsyncQuickJs.js'
 import { loadQuickJs } from '../loadQuickJs.js'
 import { provideTimingFunctions } from '../sandbox/provide/provideTimingFunctions.js'
+
+// Every test here builds a fresh WASM module, which gets slower the more test files ran before
+// this one in the same process. Under a full run a single test can approach the 5 s default.
+setDefaultTimeout(20000)
 
 const variants = [
 	{ name: 'sync', create: () => newQuickJSWASMModuleFromVariant(sync), load: () => loadQuickJs(sync) },
