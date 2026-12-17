@@ -31,6 +31,8 @@ const options:SandboxOptions = {
 
 In this example, a JavaScript file is added to the virtual file system at `/src/custom.js`, and a text file is added to the root `/fileInRoot.txt`.
 
+`mountFs` also accepts a [memfs](https://github.com/streamich/memfs) `Volume` or the `fs` returned by `memfs()`. Its files are copied into the sandbox's file system when the sandbox starts, next to the built-in modules. Files the guest writes are not written back to the mounted file system.
+
 ## Importing Files
 
 JavaScript files can be imported as usual. Importing files is possible even if the [runtime option](./runtime-options.md) `allowFs` is set to `false`. This option only refers to the functions and methods of the `fs` package. Regular js imports are not effected.

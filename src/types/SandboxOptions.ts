@@ -1,4 +1,4 @@
-import type { IFs, NestedDirectoryJSON } from 'memfs'
+import type { IFs, NestedDirectoryJSON, Volume } from 'memfs'
 import type {
 	JSModuleLoader,
 	JSModuleLoaderAsync,
@@ -24,10 +24,12 @@ export type SandboxBaseOptions = {
 	 */
 	memoryLimit?: number
 	/**
-	 * Mount a virtual file system
+	 * Mount a virtual file system: directory JSON, or a memfs `Volume` or `memfs()` file system.
+	 * The files are copied into the sandbox's file system, next to its built-in modules, when the
+	 * sandbox starts. Files the guest writes do not reach a mounted memfs file system.
 	 * @link https://github.com/streamich/memfs
 	 */
-	mountFs?: NestedDirectoryJSON | IFs
+	mountFs?: NestedDirectoryJSON | IFs | Volume
 	/**
 	 * Mount custom node_modules in a virtual file system
 	 * @link https://github.com/streamich/memfs

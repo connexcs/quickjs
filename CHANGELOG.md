@@ -14,6 +14,17 @@ These change defaults and can reject input that earlier versions accepted, so th
 - **scrypt limits.** New options `crypto.maxScryptBlockSize` (default 16) and `crypto.maxScryptParallelization` (default 4). Guest-supplied `maxmem` is ignored; the host derives it from the validated parameters. `scryptSync` with `N: 32768` and default options now works.
 - **Strict integer arguments** for `randomBytes`, `pbkdf2`, `hkdf` and `scrypt` sizes and counts; non-integer or out-of-range values throw instead of being coerced.
 
+### Fixes ported from upstream
+
+Reproduced in this fork, then fixed. Based on [sebastianwessel/quickjs#105](https://github.com/sebastianwessel/quickjs/pull/105).
+
+- `node:querystring` can be imported again. A regex in the bundled module had lost its escape, so importing it failed with `SyntaxError: nothing to repeat`.
+- `mountFs` accepts a memfs `Volume` or the `fs` returned by `memfs()`. Its files are copied into the sandbox's file system, next to the built-in modules. Before, a mounted `Volume` replaced the whole file system, so every run failed with `Module '/node_modules/buffer' not installed`, and a `memfs()` `fs` made the run hang forever. Writes from the guest do not reach the mounted file system. Any other file system, such as the host's `node:fs`, is rejected with a `TypeError`.
+- `enableTestUtils` works in the ESM build under Node. It used `__dirname`, which ESM does not define.
+- The test utilities report correct totals. Tests directly in a suite are counted, nested suites are included, `passedSuites` and `failedSuites` are no longer swapped, and a failing hook fails its suite.
+- A guest function evaluated for a serializer call is disposed when the call throws, not only on success.
+- The `executionTimeout` docs on `RuntimeOptions` said seconds; the value is in milliseconds.
+
 ### Guest-to-host conversion
 
 - Type serializers (Buffer, ArrayBuffer, Date, Map, Set, URL) no longer trust a guest-controlled `constructor.name`; look-alike objects are converted as plain objects.

@@ -1,4 +1,4 @@
-import type { IFs, NestedDirectoryJSON } from 'memfs'
+import type { IFs, NestedDirectoryJSON, Volume } from 'memfs'
 import type { default as TS } from 'typescript'
 
 /**
@@ -59,15 +59,17 @@ export type CryptoOptions = {
 
 export type RuntimeOptions = {
 	/**
-	 * The maximum time in seconds a script can run.
+	 * The maximum time in milliseconds a script can run.
 	 * Unset or set to 0 for unlimited execution time.
 	 */
 	executionTimeout?: number
 	/**
-	 * Mount a virtual file system
+	 * Mount a virtual file system: directory JSON, or a memfs `Volume` or `memfs()` file system.
+	 * The files are copied into the sandbox's file system, next to its built-in modules, when the
+	 * sandbox starts. Files the guest writes do not reach a mounted memfs file system.
 	 * @link https://github.com/streamich/memfs
 	 */
-	mountFs?: NestedDirectoryJSON | IFs
+	mountFs?: NestedDirectoryJSON | IFs | Volume
 	/**
 	 * Mount custom node_modules in a virtual file system
 	 * @link https://github.com/streamich/memfs

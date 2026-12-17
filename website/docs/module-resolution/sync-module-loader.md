@@ -178,12 +178,12 @@ To use this **module loader** inside a **QuickJS sandbox**, we pass it to the `S
 ```ts
 import { type SandboxOptions, loadQuickJs } from "@sebastianwessel/quickjs";
 import { getModuleLoader } from "./moduleLoader.js";
-import { vol } from "memfs";
+import { Volume } from "memfs";
 import variant from "@jitl/quickjs-ng-wasmfile-release-sync";
 
 const options: SandboxOptions = {
   allowFs: true,
-  mountFs: vol.fromJSON({
+  mountFs: Volume.fromJSON({
     "/src/utils.js": `export const greet = () => 'Hello, QuickJS!'`,
   }),
   getModuleLoader,

@@ -46,9 +46,7 @@ export const call = (
 ) => {
 	const fnHandle = ctx.unwrapResult(ctx.evalCode(code, fileName))
 	try {
-		const callHandle = ctx.unwrapResult(ctx.callFunction(fnHandle, that || ctx.undefined, ...args))
-		fnHandle.dispose()
-		return callHandle
+		return ctx.unwrapResult(ctx.callFunction(fnHandle, that || ctx.undefined, ...args))
 	} catch (error) {
 		// Do not log here — a library should propagate, not print. Logging the raw error
 		// on the throw path floods consumer logs with runaway recursive stacks (and gets
@@ -72,5 +70,8 @@ export const call = (
 		e.name = 'SerializationError'
 		e.cause = error
 		throw e
+	} finally {
+		// Disposed on every path: the error path used to leak the evaluated function handle.
+		fnHandle.dispose()
 	}
 }

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { memfs, type NestedDirectoryJSON } from 'memfs'
+import { moduleDir } from './moduleDir.js'
 import assertModule from './modules/assert.js'
 import bufferModule from './modules/buffer.js'
 import cryptoModule from './modules/crypto.js'
@@ -176,7 +177,7 @@ export const createVirtualFileSystem = (runtimeOptions: RuntimeOptions = {}) => 
 
 	if (runtimeOptions.enableTestUtils) {
 		virtualFS['/'].node_modules.test = {
-			'index.js': readFileSync(join(__dirname, 'modules', 'build', 'test-lib.js')),
+			'index.js': readFileSync(join(moduleDir, 'modules', 'build', 'test-lib.js')),
 		}
 	}
 
