@@ -51,3 +51,35 @@ describe('bugfix - host method calls register no callbacks', () => {
 		expect(counter.n).toBe(42)
 	})
 })
+
+it('keeps inherited methods and accessors on the right instance and respects explicit receivers', async () => {
+	const { runSandboxed } = await loadAsyncQuickJs(variant)
+	class Base {
+		constructor(public n: number) {}
+		read() {
+			return this?.n ?? 'detached'
+		}
+		get value() {
+			return this.n
+		}
+		set value(n: number) {
+			this.n = n
+		}
+	}
+	class Service extends Base {}
+	const a = new Service(1)
+	const b = new Service(2)
+	const result = await runSandboxed(
+		async ({ evalCode }) =>
+			evalCode(`
+			const { a, b } = env
+			a.value = 7
+			const read = a.read
+			export default [a.read(), b.value, read(), read.call({n: 9}), read.apply({n: 10}, []), read.bind({n: 11})()]
+		`),
+		{ env: { a, b } },
+	)
+	expect(result).toMatchObject({ ok: true, data: [7, 2, 'detached', 9, 10, 11] })
+	expect([a.n, b.n]).toEqual([7, 2])
+	expect(Object.hasOwn(Base.prototype, 'n')).toBeFalse()
+})
