@@ -419,8 +419,10 @@ const convert = (
 						chargeBudget(ctx, b, STRING_CHAR_COST * stringLength(ctx, h))
 					}
 				}
-				message = ctx.dump(messageHandle) ?? ''
-				stack = ctx.dump(stackHandle)
+				// Only strings are copied: a non-string field could be an arbitrarily large graph that
+				// `dump` would materialise without any charge.
+				message = ctx.typeof(messageHandle) === 'string' ? (ctx.dump(messageHandle) as string) : ''
+				stack = ctx.typeof(stackHandle) === 'string' ? ctx.dump(stackHandle) : undefined
 			} finally {
 				errorScope.dispose()
 			}

@@ -29,7 +29,13 @@ export const serializeArrayBuffer: Serializer = (
 	if (typeof byteLength !== 'number' || byteLength < 0) return undefined
 
 	// Charge the bytes we are about to keep before copying them out of the guest.
-	chargeBudget(ctx, state?.budget ?? createSerializeBudget(ctx), byteLength)
+	const budget = state?.budget ?? createSerializeBudget(ctx)
+	chargeBudget(ctx, budget, byteLength)
 
-	return ctx.getArrayBuffer(handle).consume(b => Uint8Array.from(b.value))
+	return ctx.getArrayBuffer(handle).consume(b => {
+		// The length above came from a guest-patchable getter. Charge whatever the real buffer
+		// holds beyond it before the bytes are copied into a host array.
+		if (b.value.length > byteLength) chargeBudget(ctx, budget, b.value.length - byteLength)
+		return Uint8Array.from(b.value)
+	})
 }

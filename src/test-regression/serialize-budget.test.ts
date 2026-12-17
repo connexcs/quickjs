@@ -321,6 +321,23 @@ describe('serialize budget - sync', () => {
 			expect((ok as any).data.message).toBe('small')
 		})
 
+		it('does not trust a patched ArrayBuffer byteLength getter', async () => {
+			const result = await run(
+				`Object.defineProperty(ArrayBuffer.prototype, 'byteLength', { get() { return 1 }, configurable: true })
+				export default new ArrayBuffer(4 * 1024 * 1024)`,
+				{ memoryLimit: 64 * 1024 * 1024, maxSerializedSize: 64 * 1024 },
+			)
+			expectBudgetFailure(result as any)
+		})
+
+		it('charges a non-string stack of an error look-alike like any other value', async () => {
+			const result = await run(
+				`export default { name: 'E', message: 'm', stack: Array(100000).fill('x'.repeat(100)) }`,
+				{ memoryLimit: 64 * 1024 * 1024, maxSerializedSize: 64 * 1024 },
+			)
+			expectBudgetFailure(result as any)
+		})
+
 		it('rejects the 0-vs-default payload under the default limit', async () => {
 			const result = await run(
 				`export default ['x'.repeat(200000), 'y'.repeat(200000)].concat(Array(200).fill('z'.repeat(200000)))`,
