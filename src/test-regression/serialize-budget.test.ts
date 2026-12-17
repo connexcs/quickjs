@@ -305,6 +305,22 @@ describe('serialize budget - sync', () => {
 			expect(Array.from((result as any).data)).toEqual([42, 0, 0])
 		})
 
+		it('does not copy oversized type metadata or error fields past the limit', async () => {
+			const options = { memoryLimit: 64 * 1024 * 1024, maxSerializedSize: 64 * 1024 }
+			const big = `'x'.repeat(4 * 1024 * 1024)`
+			// A long constructor name or toStringTag is ignored: the value converts as a plain object.
+			const named = await run(`export default { a: 1, constructor: { name: ${big} } }`, options)
+			expectBudgetFailure(named as any)
+			const tagged = await run(`export default { a: 1, [Symbol.toStringTag]: ${big} + 'Error' }`, options)
+			expectBudgetFailure(tagged as any)
+			// An error look-alike whose message is over the limit is rejected, not copied.
+			const err = await run(`export default { name: 'E', message: ${big}, stack: 's' }`, options)
+			expectBudgetFailure(err as any)
+			const ok = await run(`export default { name: 'E', message: 'small', stack: 's' }`, options)
+			expect(ok.ok).toBe(true)
+			expect((ok as any).data.message).toBe('small')
+		})
+
 		it('rejects the 0-vs-default payload under the default limit', async () => {
 			const result = await run(
 				`export default ['x'.repeat(200000), 'y'.repeat(200000)].concat(Array(200).fill('z'.repeat(200000)))`,

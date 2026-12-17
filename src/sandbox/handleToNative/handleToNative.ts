@@ -387,7 +387,8 @@ const convert = (
 					const tag = Object.prototype.toString.call(o)
 					if (tag.startsWith('[object ') && tag.endsWith(']')) {
 						const type = tag.slice(8, -1)
-						if (type.endsWith('Error')) return type
+						// The tag is guest-controlled (Symbol.toStringTag); never hand a long one to the host.
+						if (type.length <= 64 && type.endsWith('Error')) return type
 					}
 					if (typeof o?.name === 'string' && typeof o?.message === 'string') return 'Error'
 				} catch {}
@@ -412,6 +413,12 @@ const convert = (
 			try {
 				const messageHandle = errorScope.manage(ctx.getProp(handle, 'message'))
 				const stackHandle = errorScope.manage(ctx.getProp(handle, 'stack'))
+				// Both are copied to the host, so a string is charged before it is dumped.
+				for (const h of [messageHandle, stackHandle]) {
+					if (!isUnlimited(b) && ctx.typeof(h) === 'string') {
+						chargeBudget(ctx, b, STRING_CHAR_COST * stringLength(ctx, h))
+					}
+				}
 				message = ctx.dump(messageHandle) ?? ''
 				stack = ctx.dump(stackHandle)
 			} finally {
@@ -434,7 +441,7 @@ const convert = (
 		const constructorName = call(
 			ctx,
 			'internal/serializer/getConstructorName.js',
-			`o => { try { return typeof o?.constructor?.name === 'string' ? o.constructor.name : undefined } catch { return undefined } }`,
+			`o => { try { const n = o?.constructor?.name; return typeof n === 'string' && n.length <= 64 ? n : undefined } catch { return undefined } }`,
 			undefined,
 			handle,
 		).consume(r => ctx.dump(r))
