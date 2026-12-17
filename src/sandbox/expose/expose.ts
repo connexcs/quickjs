@@ -10,6 +10,7 @@ export const getHandle = (
 	ctx: QuickJSContext | QuickJSAsyncContext,
 	name: string,
 	input: unknown,
+	owner?: unknown,
 ): QuickJSHandle => {
 	// null
 	if (input === null) {
@@ -53,12 +54,17 @@ export const getHandle = (
 			return ctx.newFunction(name, function (...args) {
 				const s = new Scope()
 
-				const that = handleToNative(ctx, this, s)
+				// Only class construction needs a native copy of the guest `this`. Serializing it on
+				// every call registers a host callback per method of the receiver, and QuickJS 0.31
+				// never reuses callback ids, so a long run exhausts them. Plain functions run against
+				// the host object they were exposed on instead.
+				const constructing = isES2015Class(input)
+				const that = constructing ? handleToNative(ctx, this, s) : owner
 				if (this) {
 					this.dispose()
 				}
 
-				if (isES2015Class(input) && isObject(that)) {
+				if (constructing && isObject(that)) {
 					const result = new input(...args)
 					for (const [key, value] of Object.entries(result)) {
 						ctx.setProp(this, key, getHandle(s, ctx, key, value))
@@ -126,11 +132,11 @@ const setProperties = (
 			try {
 				const keyHandle = entry.manage(getHandle(scope, ctx, '', key))
 				const valueHandle =
-					typeof desc.value === 'undefined' ? undefined : entry.manage(getHandle(scope, ctx, '', desc.value))
+					typeof desc.value === 'undefined' ? undefined : entry.manage(getHandle(scope, ctx, '', desc.value, input))
 				const getterHandle =
-					typeof desc.get === 'undefined' ? undefined : entry.manage(getHandle(scope, ctx, '', desc.get))
+					typeof desc.get === 'undefined' ? undefined : entry.manage(getHandle(scope, ctx, '', desc.get, input))
 				const setterHandle =
-					typeof desc.set === 'undefined' ? undefined : entry.manage(getHandle(scope, ctx, '', desc.set))
+					typeof desc.set === 'undefined' ? undefined : entry.manage(getHandle(scope, ctx, '', desc.set, input))
 				const descObj = entry.manage(ctx.newObject())
 				for (const [k, v] of Object.entries(desc)) {
 					const v2 =

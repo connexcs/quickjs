@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Host function calls
+
+- Calling an exposed host function no longer serializes the guest `this`. Previously every call converted its receiver (e.g. the whole `env.service` object) to a native copy, registering a new host callback for each method on it. QuickJS 0.31 never reuses callback ids, so a sandbox that polled the host every 100 ms ran out of ids within a couple of minutes. A method call now registers no callbacks.
+- Behaviour change: a host function's `this` is now the native object it was exposed on, like a bound method. Host methods and accessors therefore read live host state instead of a snapshot copied into the guest. A function passed directly to `expose()` (not inside an object) gets `this === undefined`. Class construction still serializes the guest `this` as before.
+
 ## [3.0.13] - Unreleased
 
 ### QuickJS compatibility
