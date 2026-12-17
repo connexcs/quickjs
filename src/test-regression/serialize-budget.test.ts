@@ -367,6 +367,33 @@ describe('serialize budget - sync', () => {
 			expect((stringy as any).data instanceof Uint8Array).toBe(false)
 		})
 
+		it('fails the conversion even when a patched forEach swallows the budget error', async () => {
+			const failed = await run(
+				`Map.prototype.forEach = function (fn) {
+					const big = 'x'.repeat(100000)
+					for (let i = 0; i < 50; i++) { try { fn(big, 'k' + i) } catch {} }
+				}
+				export default new Map([[1, 2]])`,
+				{ memoryLimit: 64 * 1024 * 1024, maxSerializedSize: 64 * 1024 },
+			)
+			expectBudgetFailure(failed as any)
+			// No stale error is left behind for a later, unrelated host failure.
+			const later = await run(
+				`let other
+				try { env.boom() } catch (e) { other = e.message }
+				export default other`,
+				{
+					env: {
+						boom: () => {
+							throw new Error('plain host failure')
+						},
+					},
+				},
+			)
+			expect(later.ok).toBe(true)
+			expect((later as any).data).toContain('plain host failure')
+		})
+
 		it('rejects the 0-vs-default payload under the default limit', async () => {
 			const result = await run(
 				`export default ['x'.repeat(200000), 'y'.repeat(200000)].concat(Array(200).fill('z'.repeat(200000)))`,

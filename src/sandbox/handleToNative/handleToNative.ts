@@ -60,9 +60,17 @@ export const handleToNative = (
 	state?: SerializeState,
 	budget?: SerializeBudget,
 ) => {
+	const b = state?.budget ?? budget ?? createSerializeBudget(ctx)
+	// The budget error is thrown inside host callbacks that guest code drives (e.g. a patched
+	// `forEach`). Guest code can catch it there, so a conversion that returns normally is checked
+	// again: once the budget is exceeded the conversion fails, whatever the guest did with the error.
+	const checked = <T>(value: T): T => {
+		if (b.exceeded && b.error) throw b.error
+		return value
+	}
 	if (state) {
 		try {
-			return convert(ctx, handle, rootScope, state, budget)
+			return checked(convert(ctx, handle, rootScope, state, b))
 		} catch (error) {
 			// Nested conversions run inside guest callbacks, so a deliberate error must be re-stashed
 			// at every boundary it crosses (an enclosing `call` consumes the stash when it rethrows).
@@ -71,7 +79,7 @@ export const handleToNative = (
 		}
 	}
 	try {
-		return convert(ctx, handle, rootScope, state, budget)
+		return checked(convert(ctx, handle, rootScope, state, b))
 	} catch (error) {
 		// The outermost conversion is done: nothing will consume a stashed error any more, so drop
 		// it instead of letting a later, unrelated `call` failure report it.

@@ -41,6 +41,8 @@ export type SerializeBudget = {
 	remaining: number
 	limit: number
 	exceeded: boolean
+	/** The error thrown when the budget was first exceeded. */
+	error?: RangeError
 }
 
 /**
@@ -66,9 +68,9 @@ export const chargeBudget = (ctx: Context, budget: SerializeBudget, bytes: numbe
 	budget.remaining -= bytes
 	if (budget.exceeded || budget.remaining < 0) {
 		budget.exceeded = true
-		const e = new RangeError(
+		const e = (budget.error ??= new RangeError(
 			`Failed to serialize: the value passed from the sandbox exceeds the maximum serialized size (${budget.limit} bytes, option maxSerializedSize)`,
-		)
+		))
 		;(e as any)[SERIALIZE_ERROR] = true
 		// Stash so the message survives if this throw happens inside a guest callback.
 		stashSerializeError(ctx, e)
