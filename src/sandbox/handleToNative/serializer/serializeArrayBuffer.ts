@@ -18,7 +18,9 @@ export const serializeArrayBuffer: Serializer = (
 		'internal/serializer/isArrayBuffer.js',
 		`(b) => {
 			try {
-				return Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength').get.call(b)
+				// The getter is guest-patchable: only ever hand a number to the host.
+				const n = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength').get.call(b)
+				return typeof n === 'number' ? n : -1
 			} catch {
 				return -1
 			}

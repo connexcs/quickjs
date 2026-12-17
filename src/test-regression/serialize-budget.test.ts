@@ -346,7 +346,7 @@ describe('serialize budget - sync', () => {
 			expect((small as any).data).toEqual([123n, -(1n << 200n)])
 		})
 
-		it('never copies the bytes when a patched byteLength getter returns NaN', async () => {
+		it('never copies the bytes when a patched byteLength getter returns NaN or a non-number', async () => {
 			const result = await run(
 				`Object.defineProperty(ArrayBuffer.prototype, 'byteLength', { get() { return NaN }, configurable: true })
 				export default new ArrayBuffer(4 * 1024 * 1024)`,
@@ -356,6 +356,15 @@ describe('serialize budget - sync', () => {
 			expect(result.ok).toBe(true)
 			expect((result as any).data instanceof Uint8Array).toBe(false)
 			expect(Object.keys((result as any).data)).toEqual([])
+
+			// A non-number (here a large string) is never handed to the host either.
+			const stringy = await run(
+				`Object.defineProperty(ArrayBuffer.prototype, 'byteLength', { get() { return 'x'.repeat(4 * 1024 * 1024) }, configurable: true })
+				export default new ArrayBuffer(16)`,
+				{ memoryLimit: 64 * 1024 * 1024, maxSerializedSize: 64 * 1024 },
+			)
+			expect(stringy.ok).toBe(true)
+			expect((stringy as any).data instanceof Uint8Array).toBe(false)
 		})
 
 		it('rejects the 0-vs-default payload under the default limit', async () => {
