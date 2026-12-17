@@ -100,9 +100,13 @@ describe('serialize budget - sync', () => {
 	})
 
 	describe('endless forEach loops', () => {
+		// The number of round trips an endless loop gets is proportional to the limit, so these run
+		// under a fixed 16 MiB limit to keep the time bound independent of the default.
 		const loopBudget = async (code: string) => {
 			const started = Date.now()
-			const { faults, value: result } = await captureHostFaults(() => run(code))
+			const { faults, value: result } = await captureHostFaults(() =>
+				run(code, { maxSerializedSize: 16 * 1024 * 1024 }),
+			)
 			const elapsed = Date.now() - started
 			expectBudgetFailure(result as any)
 			expect(elapsed).toBeLessThan(TIMEOUT / 2)
@@ -180,13 +184,13 @@ describe('serialize budget - sync', () => {
 			let calls = 0
 			const result = await run(
 				`let caught
-				try { env.fn('x'.repeat(10 * 1024 * 1024)) } catch (e) { caught = e.message }
+				try { env.fn('x'.repeat(36 * 1024 * 1024)) } catch (e) { caught = e.message }
 				// an unrelated, ordinary host failure must not be reported as the stale budget error
 				let other
 				try { env.boom() } catch (e) { other = e.message }
 				export default { caught, other }`,
 				{
-					memoryLimit: 64 * 1024 * 1024,
+					memoryLimit: 128 * 1024 * 1024,
 					env: {
 						fn: () => {
 							calls++
@@ -261,16 +265,16 @@ describe('serialize budget - sync', () => {
 
 		it('disables the check with 0', async () => {
 			const result = await run(
-				`export default ['x'.repeat(200000), 'y'.repeat(200000)].concat(Array(120).fill('z'.repeat(200000)))`,
+				`export default ['x'.repeat(200000), 'y'.repeat(200000)].concat(Array(200).fill('z'.repeat(200000)))`,
 				{ memoryLimit: 64 * 1024 * 1024, maxSerializedSize: 0 },
 			)
 			expect(result.ok).toBe(true)
-			expect((result as any).data.length).toBe(122)
+			expect((result as any).data.length).toBe(202)
 		})
 
 		it('rejects the 0-vs-default payload under the default limit', async () => {
 			const result = await run(
-				`export default ['x'.repeat(200000), 'y'.repeat(200000)].concat(Array(120).fill('z'.repeat(200000)))`,
+				`export default ['x'.repeat(200000), 'y'.repeat(200000)].concat(Array(200).fill('z'.repeat(200000)))`,
 				{ memoryLimit: 64 * 1024 * 1024 },
 			)
 			expectBudgetFailure(result as any)
@@ -295,6 +299,32 @@ describe('serialize budget - sync', () => {
 		}, 150000)
 	})
 
+	describe('default limit accepts results that worked before the limit existed', () => {
+		it('accepts a 9M-character string', async () => {
+			const result = await run(`export default 'x'.repeat(9_000_000)`, { memoryLimit: 64 * 1024 * 1024 })
+			expect(result.ok).toBe(true)
+			expect((result as any).data.length).toBe(9_000_000)
+		})
+
+		it('accepts an array of 300,000 numbers', async () => {
+			const result = await run('export default Array.from({ length: 300000 }, (_, i) => i)', {
+				memoryLimit: 64 * 1024 * 1024,
+				executionTimeout: 30000,
+			})
+			expect(result.ok).toBe(true)
+			expect((result as any).data.length).toBe(300000)
+		}, 30000)
+
+		it('accepts 25,000 rows of 8 columns', async () => {
+			const result = await run(
+				`export default Array.from({ length: 25000 }, (_, i) => ({ a: i, b: 'row' + i, c: i * 2, d: true, e: 'x', f: i, g: 'y', h: null }))`,
+				{ memoryLimit: 128 * 1024 * 1024, executionTimeout: 30000 },
+			)
+			expect(result.ok).toBe(true)
+			expect((result as any).data.length).toBe(25000)
+		}, 30000)
+	})
+
 	describe('recovery', () => {
 		it('keeps working after a budget failure on the same loader', async () => {
 			const failed = await run(`export default Array(1500).fill('x'.repeat(200000))`)
@@ -307,10 +337,13 @@ describe('serialize budget - sync', () => {
 		})
 
 		it('keeps working after an endless-loop failure', async () => {
-			const failed = await run(`
+			const failed = await run(
+				`
 				Map.prototype.forEach = function (fn) { let i = 0; for (;;) fn('k' + i++, 'v') }
 				export default new Map([[1, 2]])
-			`)
+			`,
+				{ maxSerializedSize: 16 * 1024 * 1024 },
+			)
 			expectBudgetFailure(failed as any)
 			const ok = await run('export default new Map([[1, 2]])')
 			expect(ok.ok).toBe(true)

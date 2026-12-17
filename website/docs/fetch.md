@@ -98,6 +98,8 @@ The `getDefaultFetchAdapter` function accepts an options object to configure its
 | `allowedHosts`       | `string[]` | List of allowed hosts. If set, only these hosts are allowed to call         | `undefined`                  |
 | `allowedProtocols`   | `string[]` | List of allowed protocols. If set, only these protocols are allowed to call | `['http:', 'https:']`        |
 | `disallowedHosts`    | `string[]` | List of disallowed hosts.                                                   | `['localhost', '127.0.0.1']` |
+| `disallowPrivateNetworks` | `boolean` | Block loopback, private, link-local and reserved addresses. Host names are resolved first; a failed or timed-out lookup blocks the request. Hosts in `allowedHosts` are exempt | `true` |
+| `dnsLookup` | `(hostname: string) => Promise<string[]>` | Resolver used for the private-network check | `node:dns/promises` lookup |
 | `timeout`            | `number`   | Timeout for fetch requests in milliseconds                                  | `5000` (5 seconds)           |
 | `corsCheck`          | `boolean`  | Flag to enable CORS policy check                                            | `false`                      |
 | `allowedCorsOrigins` | `string[]` | List of allowed CORS origins                                                | `['*']`                      |

@@ -150,7 +150,7 @@ export type SandboxBaseOptions = {
 	 * charged each time, as the host receives a copy each time.
 	 *
 	 * Set to 0 to disable the limit.
-	 * @default 16777216 (16 MiB)
+	 * @default 67108864 (64 MiB)
 	 */
 	maxSerializedSize?: number
 }

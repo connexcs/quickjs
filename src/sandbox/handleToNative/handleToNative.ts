@@ -12,6 +12,7 @@ import {
 	ARRAY_SLOT_COST,
 	chargeBudget,
 	createSerializeBudget,
+	isUnlimited,
 	NODE_COST,
 	type SerializeBudget,
 	STRING_CHAR_COST,
@@ -103,8 +104,9 @@ const convert = (
 	}
 	if (ty === 'string') {
 		// Charge from the length before copying the characters out of the guest, so an
-		// over-budget string is never materialised on the host.
-		chargeBudget(ctx, b, STRING_CHAR_COST * stringLength(ctx, handle))
+		// over-budget string is never materialised on the host. The extra `length` read is
+		// skipped when the limit is disabled.
+		if (!isUnlimited(b)) chargeBudget(ctx, b, STRING_CHAR_COST * stringLength(ctx, handle))
 		return ctx.dump(handle) as string
 	}
 	if (ty === 'number' || ty === 'boolean' || ty === 'bigint') {
@@ -221,10 +223,10 @@ const convert = (
 		ctx
 			.newFunction('', (key, value) => {
 				// A string key is not a node of its own (the property's value is, and carries the
-				// per-property `NODE_COST`), so only its characters are charged.
+				// per-property cost), so only its characters are charged.
 				let keyName: unknown
 				if (ctx.typeof(key) === 'string') {
-					chargeBudget(ctx, b, STRING_CHAR_COST * stringLength(ctx, key))
+					if (!isUnlimited(b)) chargeBudget(ctx, b, STRING_CHAR_COST * stringLength(ctx, key))
 					keyName = ctx.dump(key) as string
 				} else {
 					keyName = handleToNative(ctx, key, rootScope, childState)

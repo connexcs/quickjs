@@ -69,6 +69,17 @@ console.log(result); // { ok: true, data: '<!doctype html>\n<html>\n[....]</html
 
 **[Find examples in the repository](https://github.com/sebastianwessel/quickjs/tree/main/example)**
 
+## Security limits
+
+Defaults that bound what sandboxed code can make the host do. See the [changelog](CHANGELOG.md) for details.
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `maxSerializedSize` | 64 MiB | Caps the estimated size of one value passed from the sandbox to the host. `0` disables it. |
+| `disallowPrivateNetworks` (fetch adapter) | `true` | Blocks requests to loopback, private and link-local addresses, including via DNS and redirects. |
+| `crypto.maxScryptBlockSize` | `16` | Upper bound for the scrypt `r` parameter. |
+| `crypto.maxScryptParallelization` | `4` | Upper bound for the scrypt `p` parameter. |
+
 ## Credits
 
 This lib is based on:

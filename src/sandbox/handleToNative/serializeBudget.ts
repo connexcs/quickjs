@@ -6,9 +6,13 @@ type Context = QuickJSContext | QuickJSAsyncContext
 /**
  * Default maximum number of (estimated) bytes one guest→host conversion may produce.
  */
-export const DEFAULT_MAX_SERIALIZED_SIZE = 16 * 1024 * 1024
+export const DEFAULT_MAX_SERIALIZED_SIZE = 64 * 1024 * 1024
 
-/** Estimated host cost of every converted value / property key (object header, slot, …). */
+/**
+ * Estimated host cost of every converted value (object header, slot, …). Deliberately generous:
+ * it also bounds the number of guest→host round trips one conversion can make, which is what
+ * stops a guest-controlled endless iteration (a patched `forEach`), so lowering it weakens that.
+ */
 export const NODE_COST = 64
 /** Estimated host cost per string character (UTF-16). */
 export const STRING_CHAR_COST = 2
@@ -45,11 +49,15 @@ export const createSerializeBudget = (ctx: Context): SerializeBudget => {
 	return { remaining: limit, limit, exceeded: false }
 }
 
+/** True when the limit is disabled, so callers can skip work that only feeds a charge. */
+export const isUnlimited = (budget: SerializeBudget) => budget.limit === Number.POSITIVE_INFINITY
+
 /**
  * Subtract `bytes` from the budget; throws a tagged, stashed `RangeError` once it is exhausted
  * (and on every later charge, so a swallowed failure cannot be resumed).
  */
 export const chargeBudget = (ctx: Context, budget: SerializeBudget, bytes: number) => {
+	if (budget.limit === Number.POSITIVE_INFINITY) return
 	budget.remaining -= bytes
 	if (budget.exceeded || budget.remaining < 0) {
 		budget.exceeded = true

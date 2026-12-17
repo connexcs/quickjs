@@ -19,6 +19,8 @@ These options apply to both synchronous and asynchronous sandbox instances.
 | `executionTimeout` | `number` | Maximum script execution time (in milliseconds). Set to `0` for unlimited. |
 | `maxStackSize`     | `number` | Maximum stack size (in bytes). Set to `0` to disable the limit.            |
 | `memoryLimit`      | `number` | Maximum memory allocation. Set to `0` to remove the limit.                 |
+| `maxSerializedSize` | `number` | Maximum estimated size (in bytes) of one value converted from the sandbox to the host: one `evalCode` result, or all arguments of one host function call. Default 64 MiB. Set to `0` to disable. |
+| `crypto` | `CryptoOptions` | Limits for `node:crypto`: `maxRandomBytes`, `maxPbkdf2Iterations`, `maxScryptCost`, `maxScryptBlockSize` (default `16`), `maxScryptParallelization` (default `4`). |
 
 ### 📂 Virtual File System
 

@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Security hardening (changed defaults)
+
+These change defaults and can reject input that earlier versions accepted, so they warrant a minor version.
+
+- **Guest-to-host size limit.** New option `maxSerializedSize` (default 64 MiB, `0` disables) caps the estimated size of one value converted from the sandbox to the host: one `evalCode` result, or the `this` value plus all arguments of one host function call. The estimate charges 64 bytes per converted value, 2 bytes per string character, the byte length of binary data and 8 bytes per declared array slot, so tabular data is charged at several times its JSON size. Over the limit, `evalCode` returns a `RangeError` and a host function is not invoked. This also bounds guest-controlled endless iteration during conversion.
+- **Fetch adapter blocks private networks.** New option `disallowPrivateNetworks` (default `true`) rejects loopback, private, link-local and reserved addresses, including IPv4-mapped, NAT64 and 6to4 forms. Host names are resolved first and rejected if any address is private or if resolution fails or times out. A host listed in `allowedHosts` is exempt; `disallowedHosts` always applies. `dnsLookup` supplies a custom resolver.
+- **Fetch redirects are validated per hop.** `redirect: 'follow'` is followed by the adapter (at most 5 hops), each location is checked against the same rules, and `authorization`, `cookie` and `proxy-authorization` are dropped across origins. Only `method`, `headers`, `body` and `redirect` are taken from the guest's request options.
+- **scrypt limits.** New options `crypto.maxScryptBlockSize` (default 16) and `crypto.maxScryptParallelization` (default 4). Guest-supplied `maxmem` is ignored; the host derives it from the validated parameters. `scryptSync` with `N: 32768` and default options now works.
+- **Strict integer arguments** for `randomBytes`, `pbkdf2`, `hkdf` and `scrypt` sizes and counts; non-integer or out-of-range values throw instead of being coerced.
+
+### Guest-to-host conversion
+
+- Type serializers (Buffer, ArrayBuffer, Date, Map, Set, URL) no longer trust a guest-controlled `constructor.name`; look-alike objects are converted as plain objects.
+- A guest promise awaited by a host function after that call returned now resolves instead of failing with `QuickJSUseAfterFree`. A guest promise the host ignores no longer causes an unhandled rejection in the host process.
+- A guest function called after its sandbox or owning call has ended is dropped and returns `undefined` instead of throwing `QuickJSUseAfterFree` inside host code.
+
 ### Host function calls
 
 - Calling an exposed method on its original receiver skips serialization of that receiver. This avoids registering a callback per method on every poll. Arguments and results can still consume callback IDs on QuickJS 0.31.
