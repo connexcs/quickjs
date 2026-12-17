@@ -1,6 +1,7 @@
 import { type QuickJSAsyncContext, type QuickJSContext, type QuickJSHandle, Scope } from 'quickjs-emscripten-core'
 import { HEADERS_MARKER } from '../../adapter/fetch.js'
 import { handleToNative } from '../handleToNative/handleToNative.js'
+import { createSerializeBudget } from '../handleToNative/serializeBudget.js'
 import { call } from '../helper.js'
 import { hostPromiseHandle } from './hostPromises.js'
 import { isES2015Class } from './isES2015Class.js'
@@ -59,8 +60,11 @@ export const getHandle = (
 			const native = owner?.native
 			const fn = ctx.newFunction(name, function (...args) {
 				const s = new Scope()
+				// One budget per guest→host call, shared by `this` and every argument. A failed
+				// conversion (e.g. size budget) throws before the host function is invoked.
+				const budget = createSerializeBudget(ctx)
 				try {
-					if (constructing && isObject(handleToNative(ctx, this, s))) {
+					if (constructing && isObject(handleToNative(ctx, this, s, undefined, budget))) {
 						const result = new input(...args)
 						for (const [key, value] of Object.entries(result)) {
 							ctx.setProp(this, key, s.manage(getHandle(s, ctx, key, value)))
@@ -73,9 +77,9 @@ export const getHandle = (
 					const that = method
 						? ctx.dump(args[0])
 							? native
-							: handleToNative(ctx, args[1], s)
-						: handleToNative(ctx, this, s)
-					const params = (method ? args.slice(2) : args).map(arg => handleToNative(ctx, arg, s))
+							: handleToNative(ctx, args[1], s, undefined, budget)
+						: handleToNative(ctx, this, s, undefined, budget)
+					const params = (method ? args.slice(2) : args).map(arg => handleToNative(ctx, arg, s, undefined, budget))
 					return getHandle(s, ctx, '', input.apply(that, params))
 				} finally {
 					s.dispose()
